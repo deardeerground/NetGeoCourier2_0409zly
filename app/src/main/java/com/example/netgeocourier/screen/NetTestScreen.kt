@@ -2,6 +2,7 @@
 
 
 import android.graphics.Paint
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -38,7 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,19 +55,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.collectAsState
 import com.example.netgeocourier.R
 import com.example.netgeocourier.data.NetTestResult
-import com.example.netgeocourier.helper.FileHelper
-import com.example.netgeocourier.helper.SpeedTestHelper
+import com.example.netgeocourier.helper.AuthTokenStore
 import com.example.netgeocourier.viewmodel.NetTestViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.runtime.collectAsState
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.math.sqrt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.sqrt
 
@@ -75,16 +67,20 @@ import kotlin.math.sqrt
 @Composable
 fun NetTestScreen(
     viewModel: NetTestViewModel,
-    onOpenEvaluation: () -> Unit
+    onOpenEvaluation: () -> Unit,
+    onOpenAuth: () -> Unit,
+    onLogout: () -> Unit
 ) {
     val context = LocalContext.current
+    val session = AuthTokenStore.getSession(context)
     val isTesting by viewModel.isTesting.collectAsState()
     val isAutoTesting by viewModel.isAutoTesting.collectAsState()
     val testResults by viewModel.testResults.collectAsState()
     val currentResult by viewModel.curResult.collectAsState()
     val csvPath by viewModel.csvPath.collectAsState()
     val htmlPath by viewModel.htmlPath.collectAsState()
-    val coroutineScope = rememberCoroutineScope()
+
+    var showDeleteDialog by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
     Scaffold(
@@ -114,6 +110,65 @@ fun NetTestScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = if (session == null) {
+                            stringResource(R.string.session_title)
+                        } else {
+                            stringResource(R.string.session_signed_in_title)
+                        },
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (session?.user != null) {
+                        Text(
+                            text = "${session.user.displayName} (${session.user.username})",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.session_signed_in_desc),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = onLogout,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(stringResource(R.string.session_sign_out))
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.session_signed_out_desc),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = onOpenAuth,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(stringResource(R.string.session_login_register))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -126,35 +181,32 @@ fun NetTestScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Button(
-                            onClick = { viewModel.doTest(
-                                onError = { errorMessage ->
-                                    Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
-                                }
-                            )},
-                            enabled = !isTesting && !isAutoTesting,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(stringResource(R.string.start_test), fontSize = 14.sp)
-                        }
+                     Row(
+                         modifier = Modifier.fillMaxWidth(),
+                         horizontalArrangement = Arrangement.spacedBy(12.dp)
+                     ) {
+                         Button(
+                             onClick = { viewModel.doTest(
+                                 onError = { errorMessage ->
+                                     Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+                                 }
+                             )},
+                             enabled = !isTesting && !isAutoTesting,
+                             modifier = Modifier.weight(1f),
+                             shape = RoundedCornerShape(12.dp)
+                         ) {
+                             Text(stringResource(R.string.start_test), fontSize = 14.sp)
+                         }
 
-                        Button(
-                            onClick = { viewModel.stopAutoTest() },
-                            enabled = isTesting || isAutoTesting,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error
-                            )
-                        ) {
-                            Text(stringResource(R.string.stop), fontSize = 14.sp)
-                        }
-                    }
+                         Button(
+                             onClick = { viewModel.saveAmapHtml(context) },
+                             enabled = testResults.isNotEmpty() && !isTesting && !isAutoTesting,
+                             modifier = Modifier.weight(1f),
+                             shape = RoundedCornerShape(12.dp)
+                         ) {
+                             Text(stringResource(R.string.generate_map), fontSize = 14.sp)
+                         }
+                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -162,15 +214,6 @@ fun NetTestScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Button(
-                            onClick = { viewModel.saveCsv(context) },
-                            enabled = testResults.isNotEmpty() && !isTesting && !isAutoTesting,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(stringResource(R.string.save_csv), fontSize = 14.sp)
-                        }
-
                         Button(
                             onClick = {
                                 if (isAutoTesting) viewModel.stopAutoTest() else viewModel.startAutoTest()
@@ -184,6 +227,15 @@ fun NetTestScreen(
                                 fontSize = 14.sp
                             )
                         }
+
+                        Button(
+                            onClick = { viewModel.openCsvFile(context) },
+                            enabled = !isTesting && !isAutoTesting,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(stringResource(R.string.open_local_data), fontSize = 14.sp)
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -193,17 +245,20 @@ fun NetTestScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Button(
-                            onClick = { viewModel.saveAmapHtml(context) },
-                            enabled = testResults.isNotEmpty() && !isTesting && !isAutoTesting,
+                            onClick = { viewModel.stopAutoTest() },
+                            enabled = isTesting || isAutoTesting,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error
+                            )
                         ) {
-                            Text(stringResource(R.string.generate_map), fontSize = 14.sp)
+                            Text(stringResource(R.string.stop), fontSize = 14.sp)
                         }
 
                         Button(
                             onClick = { viewModel.sendEmail(context) },
-                            enabled = testResults.isNotEmpty() && !isTesting && !isAutoTesting,
+                            enabled = !isTesting && !isAutoTesting,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
@@ -213,8 +268,28 @@ fun NetTestScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    // 删除历史记录按钮
+                    Button(
+                        onClick = { showDeleteDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text(stringResource(R.string.delete_history), fontSize = 14.sp)
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
                     OutlinedButton(
-                        onClick = onOpenEvaluation,
+                        onClick = {
+                            if (session == null) {
+                                onOpenAuth()
+                            } else {
+                                onOpenEvaluation()
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -348,11 +423,42 @@ fun NetTestScreen(
                     } else {
                         testResults.reversed().forEachIndexed { index, result ->
                             ResultDetailItem(result = result, isFirst = index == 0)
+                 }
+             }
+         }
+
+         // 删除历史确认对话框
+        if (showDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDialog = false },
+                title = {
+                    Text(
+                        text = stringResource(R.string.delete_all_history),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(stringResource(R.string.delete_history_confirm))
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.deleteAllHistory(context)
+                            showDeleteDialog = false
                         }
+                    ) {
+                        Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteDialog = false }) {
+                        Text(stringResource(R.string.cancel))
                     }
                 }
-            }
+            )
         }
+     }
+ }
     }
 }
 
@@ -378,14 +484,14 @@ fun ResultDetailCard(result: NetTestResult) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    SpeedItem(label = stringResource(R.string.download), value = result.download.toFloat(), color = Color(0xFF4285F4))
-                    SpeedItem(label = stringResource(R.string.upload), value = result.upload.toFloat(), color = Color(0xFFEA4335))
-                    SpeedItem(label = stringResource(R.string.ping), value = result.ping.toFloat(), color = Color(0xFF34A853), unit = stringResource(R.string.unit_ms_short))
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                SpeedItem(label = stringResource(R.string.download), value = result.download.toFloat(), color = Color(0xFF4285F4))
+                SpeedItem(label = stringResource(R.string.upload), value = result.upload.toFloat(), color = Color(0xFFEA4335))
+                SpeedItem(label = stringResource(R.string.ping), value = result.ping.toFloat(), color = Color(0xFF34A853), unit = stringResource(R.string.unit_ms_short))
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
