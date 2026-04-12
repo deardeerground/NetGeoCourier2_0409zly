@@ -1,8 +1,9 @@
-import java.util.Properties
+﻿import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    id("kotlin-parcelize") // 保留，必须有
 }
 
 val localProperties = Properties()
@@ -13,9 +14,9 @@ if (localFile.exists()) {
     }
 }
 
-// 读取两个Key
-val AMAP_WEB_KEY = localProperties.getProperty("AMAP_WEB_KEY", "")
-val AMAP_ANDROID_KEY = localProperties.getProperty("AMAP_ANDROID_KEY", "")
+val amapWebKey = localProperties.getProperty("AMAP_WEB_KEY", "")
+val amapAndroidKey = localProperties.getProperty("AMAP_ANDROID_KEY", "")
+val apiBaseUrl = localProperties.getProperty("API_BASE_URL", "https://www-speedtest-i.hcb8c115c.nyat.app:11152/")
 
 android {
     namespace = "com.example.netgeocourier"
@@ -28,15 +29,14 @@ android {
     defaultConfig {
         applicationId = "com.example.netgeocourier"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 34
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "AMAP_WEB_KEY", "\"$AMAP_WEB_KEY\"")
-        manifestPlaceholders["AMAP_KEY"] = AMAP_ANDROID_KEY
-        //buildConfigField("String", "AMAP_WEB_KEY", "\"${project.findProperty("AMAP_WEB_KEY") ?: ""}\"")
-        //manifestPlaceholders["AMAP_KEY"] = project.findProperty("AMAP_ANDROID_KEY") ?: ""
+        buildConfigField("String", "AMAP_WEB_KEY", "\"$amapWebKey\"")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        manifestPlaceholders["AMAP_KEY"] = amapAndroidKey
     }
 
     buildTypes {
@@ -49,16 +49,22 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
+
     kotlinOptions {
-        jvmTarget = "11"
+        jvmTarget = "21"
     }
+
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    lint {
+        baseline = file("lint-baseline.xml")
     }
 }
 
@@ -71,8 +77,16 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation("com.google.android.gms:play-services-location:21.0.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
+    // ✅ 正确依赖，永不爆红！
+    implementation("androidx.compose.runtime:runtime-saveable")
+
+    implementation(libs.amap.location)
     implementation("androidx.fragment:fragment-ktx:1.6.2")
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -80,6 +94,4 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
-
-
 }

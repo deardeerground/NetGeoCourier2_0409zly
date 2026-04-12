@@ -1,44 +1,91 @@
-package com.example.netgeocourier
+﻿package com.example.netgeocourier
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-
+import androidx.compose.ui.Modifier
+import com.example.netgeocourier.helper.AuthTokenStore
+import androidx.lifecycle.ViewModelProvider
 import com.example.netgeocourier.helper.LocationHelper
 import com.example.netgeocourier.helper.PermissionHelper
+import com.example.netgeocourier.screen.AuthScreen
+import com.example.netgeocourier.screen.EvaluationScreen
+import com.example.netgeocourier.screen.HistoryScreen
 import com.example.netgeocourier.screen.NetTestScreen
 import com.example.netgeocourier.ui.theme.NetGeoCourierTheme
-import com.google.android.gms.location.LocationServices
+import com.example.netgeocourier.viewmodel.NetTestViewModel
+import com.example.netgeocourier.viewmodel.AppPage
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var locationHelper: LocationHelper
+    lateinit var viewmodel: NetTestViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
-        locationHelper = LocationHelper(fusedLocationClient)
+        viewmodel = ViewModelProvider(this)[NetTestViewModel::class.java]
 
         setContent {
             NetGeoCourierTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    NetTestScreen(locationHelper)
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    when (viewmodel.currentPage) {
+                        AppPage.AUTH -> AuthScreen(
+                            onBack = { viewmodel.currentPage = AppPage.TEST },
+                            onAuthSuccess = {
+                                viewmodel.syncAllLocalRecordsInBackground()
+                                viewmodel.currentPage = AppPage.TEST
+                            }
+                        )
+                        AppPage.TEST -> NetTestScreen(
+                            viewModel = viewmodel,
+                            onOpenEvaluation = { viewmodel.currentPage = AppPage.EVALUATION },
+                            onOpenAuth = { viewmodel.currentPage = AppPage.AUTH },
+                            onLogout = {
+                                AuthTokenStore.clearAccessToken(this)
+                                viewmodel.currentPage = AppPage.TEST
+                            }
+                        )
+                        AppPage.EVALUATION -> EvaluationScreen(
+                            viewModel = viewmodel,
+                            onBack = { viewmodel.currentPage = AppPage.TEST },
+                            onOpenAuth = { viewmodel.currentPage = AppPage.AUTH },
+                            onLogout = {
+                                AuthTokenStore.clearAccessToken(this)
+                                viewmodel.currentPage = AppPage.TEST
+                            }
+                        )
+                    }
                 }
             }
         }
-
-        requestPermissions()
+        requestPermissionsIfNeeded()
     }
 
-    private fun requestPermissions() {
-        PermissionHelper.registerPermissionLauncher(this) {
-            // Permission granted
+    private fun requestPermissionsIfNeeded() {
+        // 如果已经有权限，直接返回
+        if (PermissionHelper.hasLocationPermission(this)) {
+            return
+        }
+
+        // 没有权限，请求权限
+        PermissionHelper.registerPermissionLauncher(this) { allGranted ->
+            if (allGranted) {
+                Toast.makeText(this, getString(R.string.permissions_granted), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(
+                    this,
+                    getString(R.string.location_permission_denied),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 }
